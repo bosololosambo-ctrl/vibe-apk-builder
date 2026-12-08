@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vibe Coder Hybride</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 12px; }
+    .card { background: #1e293b; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+    .badge { padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: bold; }
+    .online { background: #065f46; color: #6ee7b7; }
+    .offline { background: #7f1d1d; color: #fca5a5; }
+    textarea, input, select { width: 100%; box-sizing: border-box; background: #0f172a; color: #fff; border: 1px solid #334155; border-radius: 8px; padding: 10px; margin-top: 6px; font-size: 14px; }
+    button { width: 100%; padding: 12px; border: none; border-radius: 8px; font-weight: bold; font-size: 15px; margin-top: 8px; cursor: pointer; }
+    .btn-gen { background: #3b82f6; color: white; }
+    .btn-apk { background: #10b981; color: white; }
+    iframe { width: 100%; height: 320px; background: #fff; border: none; border-radius: 8px; margin-top: 8px; }
+    details summary { cursor: pointer; font-weight: bold; color: #94a3b8; }
+  </style>
+</head>
+<body>
+
+  <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
+    <strong>⚡ Vibe Coder Hybride</strong>
+    <span id="netStatus" class="badge offline">Vérification...</span>
+  </div>
+
+  <div class="card">
+    <details open>
+      <summary>⚙️ Configuration (Clé IA & GitHub)</summary>
+      <input type="password" id="aiKey" placeholder="Clé API gratuite (Google Gemini ou Groq)">
+      <select id="aiProvider">
+        <option value="gemini">Google AI Studio (Gemini Flash - Gratuit)</option>
+        <option value="groq">Groq (Llama 3.3 - Gratuit)</option>
+      </select>
+      <input type="password" id="ghToken" placeholder="Token GitHub (ghp_...)">
+      <input type="text" id="ghRepo" value="bosololosambo-ctrl/vibe-apk-builder" placeholder="utilisateur/depot">
+      <button onclick="saveConfig()" style="background:#475569;color:#fff;">💾 Sauvegarder</button>
+    </details>
+  </div>
+
+  <div class="card">
+    <label><strong>Décrivez l'application à créer :</strong></label>
+    <textarea id="prompt" rows="3" placeholder="Ex: Une calculatrice moderne avec historique et thème sombre..."></textarea>
+    <button class="btn-gen" onclick="generateApp()">✨ Générer l'application</button>
+  </div>
+
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <strong>📱 Aperçu instantané</strong>
+      <small id="modeUsed" style="color:#94a3b8;">Prêt</small>
+    </div>
+    <iframe id="preview"></iframe>
+    <button class="btn-apk" onclick="pushToGithub()">🚀 Compiler en APK sur GitHub</button>
+    <p id="statusMsg" style="font-size:13px; color:#cbd5e1; margin-top:8px;"></p>
+  </div>
+
+<script>
+  let currentCode = localStorage.getItem('lastCode') || "<h2 style='font-family:sans-serif;text-align:center;margin-top:40px;'>Votre application apparaîtra ici</h2>";
+  document.getElementById('preview').srcdoc = currentCode;
+
+  ['aiKey', 'aiProvider', 'ghToken', 'ghRepo'].forEach(id => {
+    if(localStorage.getItem(id)) document.getElementById(id).value = localStorage.getItem(id);
+  });
+
+  function saveConfig() {
+    ['aiKey', 'aiProvider', 'ghToken', 'ghRepo'].forEach(id => {
+      localStorage.setItem(id, document.getElementById(id).value.trim());
+    });
+    alert('Configuration enregistrée hors connexion !');
+  }
+
+  function updateNetwork() {
+    const el = document.getElementById('netStatus');
+    if (navigator.onLine) {
+      el.textContent = "🟢 En ligne (IA Cloud)";
+      el.className = "badge online";
+    } else {
+      el.textContent = "🟠 Hors ligne (Moteur Local)";
+      el.className = "badge offline";
+    }
+  }
+  window.addEventListener('online', updateNetwork);
+  window.addEventListener('offline', updateNetwork);
+  updateNetwork();
+
+  function offlineGenerator(text) {
+    const title = text.slice(0, 35) || "Mon Application";
+    return `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+    <style>body{font-family:sans-serif;margin:0;background:#f1f5f9;color:#1e293b}
+    header{background:#2563eb;color:#fff;padding:16px;font-weight:bold;font-size:18px}
+    .box{padding:16px}input,button{width:100%;padding:12px;margin:8px 0;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box}
+    button{background:#2563eb;color:#fff;border:none;font-weight:bold}li{background:#fff;padding:10px;margin:6px 0;border-radius:6px;list-style:none}</style>
+    </head><body><header>${title}</header><div class="box">
+    <p><em>Généré hors connexion (Mode économique itel A513W)</em></p>
+    <input id="inp" placeholder="Ajouter un élément..."><button onclick="add()">Ajouter</button>
+    <ul id="list"></ul></div><script>
+    function add(){const v=document.getElementById('inp').value;if(!v)return;
+    const li=document.createElement('li');li.textContent=v;document.getElementById('list').appendChild(li);
+    document.getElementById('inp').value='';}<\/script></body></html>`;
+  }
+
+  async function generateApp() {
+    const prompt = document.getElementById('prompt').value.trim();
+    const key = document.getElementById('aiKey').value.trim();
+    const provider = document.getElementById('aiProvider').value;
+    const msg = document.getElementById('statusMsg');
+
+    if (!prompt) return alert("Décrivez d'abord votre application.");
+
+    if (!navigator.onLine || !key) {
+      currentCode = offlineGenerator(prompt);
+      document.getElementById('preview').srcdoc = currentCode;
+      document.getElementById('modeUsed').textContent = "Mode Hors Ligne";
+      localStorage.setItem('lastCode', currentCode);
+      msg.textContent = !key && navigator.onLine ? "⚠️ Clé IA manquante : modèle local utilisé." : "✅ Généré hors ligne sans internet.";
+      return;
+    }
+
+    msg.textContent = "⏳ L'IA génère le code complet...";
+    const sysPrompt = "Tu es un expert Android Web. Génère UNIQUEMENT un fichier HTML5 complet (avec CSS et JS intégrés dans le même fichier, responsive mobile) sans texte explicatif ni balises markdown ```html. Demande : " + prompt;
+
+    try {
+      let htmlResult = "";
+      if (provider === 'gemini') {
+        const res = await fetch(`https://googleapis.com{key}`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ contents: [{ parts: [{ text: sysPrompt }] }] })
+        });
+        const data = await res.json();
+        htmlResult = data.candidates[0].content.parts[0].text;
+      } else {
+        const res = await fetch('https://groq.com', {
+          method: 'POST', headers: {'Content-Type': 'application/json', 'Authorization': `Bearer ${key}`},
+          body: JSON.stringify({ model: "llama-3.3-70b-versatile", messages: [{ role: "user", content: sysPrompt }] })
+        });
+        const data = await res.json();
+        htmlResult = data.choices[0].message.content;
+      }
+      currentCode = htmlResult.replace(/```html|```/g, '').trim();
+      document.getElementById('preview').srcdoc = currentCode;
+      document.getElementById('modeUsed').textContent = "Mode IA Cloud";
+      localStorage.setItem('lastCode', currentCode);
+      msg.textContent = "✅ Application générée ! Testez-la ci-dessus.";
+    } catch (e) {
+      msg.textContent = "❌ Erreur réseau/API : bascule en mode local...";
+      currentCode = offlineGenerator(prompt);
+      document.getElementById('preview').srcdoc = currentCode;
+    }
+  }
+
+  async function pushToGithub() {
+    if (!navigator.onLine) return alert("Activez internet pour envoyer vers GitHub et compiler l'APK.");
+    const token = document.getElementById('ghToken').value.trim();
+    const repo = document.getElementById('ghRepo').value.trim();
+    const msg = document.getElementById('statusMsg');
+
+    if (!token || !repo) return alert("Renseignez votre Token GitHub dans ⚙️ Configuration.");
+    msg.textContent = "🚀 Envoi du code vers GitHub...";
+
+    const path = "www/index.html";
+    const apiUrl = `https://github.com{repo}/contents/${path}`;
+    const contentBase64 = btoa(unescape(encodeURIComponent(currentCode)));
+
+    try {
+      let sha = null;
+      const getRes = await fetch(apiUrl, { headers: { 'Authorization': `token ${token}` } });
+      if (getRes.ok) { const fileData = await getRes.json(); sha = fileData.sha; }
+
+      const putRes = await fetch(apiUrl, {
+        method: 'PUT',
+        headers: { 'Authorization': `token ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: "Build APK via Vibe Coder", content: contentBase64, sha: sha })
+      });
+
+      if (putRes.ok) {
+        msg.innerHTML = `✅ Envoyé ! <a href="https://github.com{repo}/actions" target="_blank" style="color:#38bdf8;">Cliquez ici pour télécharger votre APK dans 3 min</a>`;
+      } else {
+        msg.textContent = "❌ Erreur GitHub : vérifiez le nom du dépôt et les droits 'repo' du token.";
+      }
+    } catch (err) {
+      msg.textContent = "❌ Erreur de connexion à GitHub.";
+    }
+  }
+</script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vibe Coder Hybride</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 12px; }
+    .card { background: #1e293b; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+    .badge { padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: bold; }
+    .online { background: #065f46; color: #6ee7b7; }
+    .offline { background: #7f1d1d; color: #fca5a5; }
+    textarea, input, select { width: 100%; box-sizing: border-box; background: #0f172a; color: #fff; border: 1px solid #334155; border-radius: 8px; padding: 10px; margin-top: 6px; font-size: 14px; }
+    button { width: 100%; padding: 12px; border: none; border-radius: 8px; font-weight: bold; font-size: 15px; margin-top: 8px; cursor: pointer; }
+    .btn-gen { background: #3b82f6; color: white; }
+    .btn-apk { background: #10b981; color: white; }
+    iframe { width: 100%; height: 320px; background: #fff; border: none; border-radius: 8px; margin-top: 8px; }
+    details summary { cursor: pointer; font-weight: bold; color: #94a3b8; }
+  </style>
+</head>
+<body>
+
+  <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
+    <strong>⚡ Vibe Coder Hybride</strong>
+    <span id="netStatus" class="badge offline">Vérification...</span>
+  </div>
+
+  <div class="card">
+    <details open>
+      <summary>⚙️ Configuration (Clé IA & GitHub)</summary>
+      <input type="password" id="aiKey" placeholder="Clé API gratuite (Google Gemini ou Groq)">
+      <select id="aiProvider">
+        <option value="gemini">Google AI Studio (Gemini Flash - Gratuit)</option>
+        <option value="groq">Groq (Llama 3.3 - Gratuit)</option>
+      </select>
+      <input type="password" id="ghToken" placeholder="Token GitHub (ghp_...)">
+      <input type="text" id="ghRepo" value="bosololosambo-ctrl/vibe-apk-builder" placeholder="utilisateur/depot">
+      <button onclick="saveConfig()" style="background:#475569;color:#fff;">💾 Sauvegarder</button>
+    </details>
+  </div>
+
+  <div class="card">
+    <label><strong>Décrivez l'application à créer :</strong></label>
+    <textarea id="prompt" rows="3" placeholder="Ex: Une calculatrice moderne avec historique et thème sombre..."></textarea>
+    <button class="btn-gen" onclick="generateApp()">✨ Générer l'application</button>
+  </div>
+
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <strong>📱 Aperçu instantané</strong>
+      <small id="modeUsed" style="color:#94a3b8;">Prêt</small>
+    </div>
+    <iframe id="preview"></iframe>
+    <button class="btn-apk" onclick="pushToGithub()">🚀 Compiler en APK sur GitHub</button>
+    <p id="statusMsg" style="font-size:13px; color:#cbd5e1; margin-top:8px;"></p>
+  </div>
+
+<script>
+  let currentCode = localStorage.getItem('lastCode') || "<h2 style='font-family:sans-serif;text-align:center;margin-top:40px;'>Votre application apparaîtra ici</h2>";
+  document.getElementById('preview').srcdoc = currentCode;
+
+  ['aiKey', 'aiProvider', 'ghToken', 'ghRepo'].forEach(id => {
+    if(localStorage.getItem(id)) document.getElementById(id).value = localStorage.getItem(id);
+  });
+
+  function saveConfig() {
+    ['aiKey', 'aiProvider', 'ghToken', 'ghRepo'].forEach(id => {
+      localStorage.setItem(id, document.getElementById(id).value.trim());
+    });
+    alert('Configuration enregistrée hors connexion !');
+  }
+
+  function updateNetwork() {
+    const el = document.getElementById('netStatus');
+    if (navigator.onLine) {
+      el.textContent = "🟢 En ligne (IA Cloud)";
+      el.className = "badge online";
+    } else {
+      el.textContent = "🟠 Hors ligne (Moteur Local)";
+      el.className = "badge offline";
+    }
+  }
+  window.addEventListener('online', updateNetwork);
+  window.addEventListener('offline', updateNetwork);
+  updateNetwork();
+
+  function offlineGenerator(text) {
+    const title = text.slice(0, 35) || "Mon Application";
+    return `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+    <style>body{font-family:sans-serif;margin:0;background:#f1f5f9;color:#1e293b}
+    header{background:#2563eb;color:#fff;padding:16px;font-weight:bold;font-size:18px}
+    .box{padding:16px}input,button{width:100%;padding:12px;margin:8px 0;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box}
+    button{background:#2563eb;color:#fff;border:none;font-weight:bold}li{background:#fff;padding:10px;margin:6px 0;border-radius:6px;list-style:none}</style>
+    </head><body><header>${title}</header><div class="box">
+    <p><em>Généré hors connexion (Mode économique itel A513W)</em></p>
+    <input id="inp" placeholder="Ajouter un élément..."><button onclick="add()">Ajouter</button>
+    <ul id="list"></ul></div><script>
+    function add(){const v=document.getElementById('inp').value;if(!v)return;
+    const li=document.createElement('li');li.textContent=v;document.getElementById('list').appendChild(li);
+    document.getElementById('inp').value='';}<\/script></body></html>`;
+  }
+
+  async function generateApp() {
+    const prompt = document.getElementById('prompt').value.trim();
+    const key = document.getElementById('aiKey').value.trim();
+    const provider = document.getElementById('aiProvider').value;
+    const msg = document.getElementById('statusMsg');
+
+    if (!prompt) return alert("Décrivez d'abord votre application.");
+
+    if (!navigator.onLine || !key) {
+      currentCode = offlineGenerator(prompt);
+      document.getElementById('preview').srcdoc = currentCode;
+      document.getElementById('modeUsed').textContent = "Mode Hors Ligne";
+      localStorage.setItem('lastCode', currentCode);
+      msg.textContent = !key && navigator.onLine ? "⚠️ Clé IA manquante : modèle local utilisé." : "✅ Généré hors ligne sans internet.";
+      return;
+    }
+
+    msg.textContent = "⏳ L'IA génère le code complet...";
+    const sysPrompt = "Tu es un expert Android Web. Génère UNIQUEMENT un fichier HTML5 complet (avec CSS et JS intégrés dans le même fichier, responsive mobile) sans texte explicatif ni balises markdown ```html. Demande : " + prompt;
+
+    try {
+      let htmlResult = "";
+      if (provider === 'gemini') {
+        const res = await fetch(`https://googleapis.com{key}`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ contents: [{ parts: [{ text: sysPrompt }] }] })
+        });
+        const data = await res.json();
+        htmlResult = data.candidates[0].content.parts[0].text;
+      } else {
+        const res = await fetch('https://groq.com', {
+          method: 'POST', headers: {'Content-Type': 'application/json', 'Authorization': `Bearer ${key}`},
+          body: JSON.stringify({ model: "llama-3.3-70b-versatile", messages: [{ role: "user", content: sysPrompt }] })
+        });
+        const data = await res.json();
+        htmlResult = data.choices[0].message.content;
+      }
+      currentCode = htmlResult.replace(/```html|```/g, '').trim();
+      document.getElementById('preview').srcdoc = currentCode;
+      document.getElementById('modeUsed').textContent = "Mode IA Cloud";
+      localStorage.setItem('lastCode', currentCode);
+      msg.textContent = "✅ Application générée ! Testez-la ci-dessus.";
+    } catch (e) {
+      msg.textContent = "❌ Erreur réseau/API : bascule en mode local...";
+      currentCode = offlineGenerator(prompt);
+      document.getElementById('preview').srcdoc = currentCode;
+    }
+  }
+
+  async function pushToGithub() {
+    if (!navigator.onLine) return alert("Activez internet pour envoyer vers GitHub et compiler l'APK.");
+    const token = document.getElementById('ghToken').value.trim();
+    const repo = document.getElementById('ghRepo').value.trim();
+    const msg = document.getElementById('statusMsg');
+
+    if (!token || !repo) return alert("Renseignez votre Token GitHub dans ⚙️ Configuration.");
+    msg.textContent = "🚀 Envoi du code vers GitHub...";
+
+    const path = "www/index.html";
+    const apiUrl = `https://github.com{repo}/contents/${path}`;
+    const contentBase64 = btoa(unescape(encodeURIComponent(currentCode)));
+
+    try {
+      let sha = null;
+      const getRes = await fetch(apiUrl, { headers: { 'Authorization': `token ${token}` } });
+      if (getRes.ok) { const fileData = await getRes.json(); sha = fileData.sha; }
+
+      const putRes = await fetch(apiUrl, {
+        method: 'PUT',
+        headers: { 'Authorization': `token ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: "Build APK via Vibe Coder", content: contentBase64, sha: sha })
+      });
+
+      if (putRes.ok) {
+        msg.innerHTML = `✅ Envoyé ! <a href="https://github.com{repo}/actions" target="_blank" style="color:#38bdf8;">Cliquez ici pour télécharger votre APK dans 3 min</a>`;
+      } else {
+        msg.textContent = "❌ Erreur GitHub : vérifiez le nom du dépôt et les droits 'repo' du token.";
+      }
+    } catch (err) {
+      msg.textContent = "❌ Erreur de connexion à GitHub.";
+    }
+  }
+</script>
+</body>
+</html>
